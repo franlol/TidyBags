@@ -60,11 +60,16 @@ ns.Module(function()
     -- them all, like the bags key: Blizzard toggled just that bag; all of
     -- them close if the window was open, else all of them open. (The window
     -- follows a frame later, so it still shows the state before the click.)
+    -- With separate bags, OpenAllBags opens the backpack through ToggleBag:
+    -- that call is Blizzard's own and is left alone.
+    local toggling = false
     hooksecurefunc("ToggleBag", function()
-        if not ns.P.enabled then return end
+        if toggling or not ns.P.enabled then return end
+        toggling = true
         local wasOpen = ns.window:IsShown()
         CloseAllBags()
         if not wasOpen then OpenAllBags() end
+        toggling = false
     end)
     -- The backpack key with combined bags hides only the combined frame, so
     -- a bag open on its own (the reagent bag, after a vendor opened them all)
