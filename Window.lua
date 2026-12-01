@@ -882,6 +882,7 @@ function ns.SetOpen(open)
     if open == W:IsShown() then return end
     if open then
         viewing = nil
+        W.openedAt = GetTime()
         W:Show()
     else
         W:Hide()
@@ -937,7 +938,15 @@ local function OnEvent(_, event, a, b)
     end
 end
 
+-- Every bag's buttons, made at login so the first opening has none to make
+local function Prebuild()
+    for _, bag in ipairs(BAR_BAGS) do
+        for slot = 1, SlotCount(bag) do ns.LiveButton(bag, slot, grid) end
+    end
+end
+
 ns.Module(function()
+    Prebuild()
     for event in pairs(events) do
         if C_EventUtils.IsEventValid(event) then W:RegisterEvent(event) end
     end

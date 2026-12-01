@@ -34,16 +34,24 @@ local function Reparent()
     end
 end
 
--- One check per frame, after Blizzard has finished opening or closing
+-- One check per frame, after Blizzard has finished opening or closing.
+-- Opening shows the window at once, in the same frame as Blizzard's bags.
 local pending = false
 local function Sync()
     pending = false
     ns.SetOpen(ns.P.enabled and IsAnyBagOpen())
 end
 local function Queue()
+    if ns.P.enabled and not ns.window:IsShown() and IsAnyBagOpen() then ns.SetOpen(true) end
     if pending then return end
     pending = true
     RunNextFrame(Sync)
+end
+
+-- Whether the window was open before the current click or key: one opened
+-- in this same frame was opened by it
+local function WasOpen()
+    return ns.window:IsShown() and ns.window.openedAt ~= GetTime()
 end
 
 local wasEnabled
@@ -58,15 +66,14 @@ ns.Module(function()
     end
     -- One window holds every bag, so a bag button (or key) opens or closes
     -- them all, like the bags key: Blizzard toggled just that bag; all of
-    -- them close if the window was open, else all of them open. (The window
-    -- follows a frame later, so it still shows the state before the click.)
+    -- them close if the window was open, else all of them open.
     -- With separate bags, OpenAllBags opens the backpack through ToggleBag:
     -- that call is Blizzard's own and is left alone.
     local toggling = false
     hooksecurefunc("ToggleBag", function()
         if toggling or not ns.P.enabled then return end
         toggling = true
-        local wasOpen = ns.window:IsShown()
+        local wasOpen = WasOpen()
         CloseAllBags()
         if not wasOpen then OpenAllBags() end
         toggling = false
@@ -75,7 +82,7 @@ ns.Module(function()
     -- a bag open on its own (the reagent bag, after a vendor opened them all)
     -- would keep the window up: an open window closes every bag
     hooksecurefunc("ToggleBackpack", function()
-        if ns.P.enabled and ns.window:IsShown() then CloseAllBags() end
+        if ns.P.enabled and WasOpen() then CloseAllBags() end
     end)
     for _, f in ipairs(BagFrames()) do
         hooksecurefunc(f, "Show", Queue)
