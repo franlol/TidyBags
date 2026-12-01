@@ -33,7 +33,7 @@ local viewing
 local search = ""
 local function IsLive() return viewing == nil or viewing == ns.charKey end
 
-local function Close() CloseAllBags() end
+local function Close() ns.CloseBags() end
 
 -------------------------------------------------------------------------------
 -- Dragging (from the frame's background)
@@ -572,6 +572,8 @@ local function Rows(n, cols) return math.ceil(n / cols) end
 -- The slots each bag had at the last layout: a bag that changed size needs
 -- a new layout, the others only an update of their items
 local laidOut = {}
+-- whether the last layout was the character in play's
+local laidOutLive = false
 local function SlotCount(bag)
     if bag == Enum.BagIndex.Backpack then return ContainerFrame_GetContainerNumSlots(bag) end
     if bag == ns.KEYRING then return ns.KeyringOn() and ns.BagSize(bag) or 0 end
@@ -624,6 +626,9 @@ local function SavedList(data)
     return main, reagent, keys
 end
 
+-- the style the header tools and frame were last drawn in
+local styled
+
 function ns.Layout()
     local P = ns.P
     local isFlat = P.style == "flaty"
@@ -632,6 +637,7 @@ function ns.Layout()
     cell.step, cell.gap = step, gap
     local live = IsLive()
     for _, bag in ipairs(BAR_BAGS) do laidOut[bag] = SlotCount(bag) end
+    laidOutLive = live
 
     -- header
     local top = isFlat and 36 or 62
@@ -749,7 +755,7 @@ function ns.Layout()
     money:SetPoint("TOPRIGHT", W, "TOPRIGHT", -PAD, -bottom)
 
     W:SetSize(width, bottom + 16 + PAD)
-    W:SetScale(P.scale / 100)
+    if W:GetScale() ~= P.scale / 100 then W:SetScale(P.scale / 100) end
     Anchor()
     -- a place saved by another corner (the default, older settings): the
     -- same place, held by the top right corner from now on
@@ -766,14 +772,17 @@ function ns.Layout()
     blizz:SetShown(not isFlat)
     flatSearch:SetShown(isFlat)
     blizzSearch:SetShown(not isFlat)
-    for _, b in ipairs(tools) do StyleTool(b, isFlat) end
+    if styled ~= P.style then
+        styled = P.style
+        for _, b in ipairs(tools) do StyleTool(b, isFlat) end
+        if isFlat then UI.Backdrop(flat, T.window, T.windowBorder) end
+    end
     sortTool:SetEnabled(live)
     sortTool:SetAlpha(live and 1 or 0.4)
 
     local list = { charTool, bagsTool, sortTool }
     local box = isFlat and flatSearch or blizzSearch
     if isFlat then
-        UI.Backdrop(flat, T.window, T.windowBorder)
         flat.title:SetText(name)
         local c = RAID_CLASS_COLORS[class]
         flat.title:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
@@ -835,13 +844,19 @@ function ns.UpdateItems(bags)
         bags = nil
     end
     if not IsLive() then return UpdateShown() end
-    local refresh = ContinuableContainer:Create()
+    -- only the items the game has no data for yet are waited for
+    local refresh
     for _, b in ipairs(shown) do
-        if not bags or bags[b:GetBagID()] then
-            local item = Item:CreateFromBagAndSlot(b:GetBagID(), b:GetID())
-            if not item:IsItemEmpty() then refresh:AddContinuable(item) end
+        local bag, slot = b:GetBagID(), b:GetID()
+        if not bags or bags[bag] then
+            local id = C_Container.GetContainerItemID(bag, slot)
+            if id and not C_Item.IsItemDataCachedByID(id) then
+                refresh = refresh or ContinuableContainer:Create()
+                refresh:AddContinuable(Item:CreateFromBagAndSlot(bag, slot))
+            end
         end
     end
+    if not refresh then return UpdateShown(bags) end
     W.refresh = refresh
     refresh:ContinueOnLoad(function()
         W.refresh = nil
@@ -858,11 +873,37 @@ local function UpdateSearch()
     end
 end
 
+-- What changed while the window was closed, so opening it updates only
+-- that. all: everything (settings, bags swapped, quests, vendor, ...)
+local stale = { all = true, bags = {}, search = false, cooldown = false }
+
+function ns.Stale()
+    stale.all = true
+end
+
+local function Fresh()
+    stale.all, stale.search, stale.cooldown = false, false, false
+    wipe(stale.bags)
+end
+
 function ns.Refresh()
-    if not W:IsShown() then return end
+    if not W:IsShown() then return ns.Stale() end
     wipe(dirty)
+    Fresh()
     ns.Layout()
     ns.UpdateItems()
+end
+
+local function Reopen()
+    if stale.all or not laidOutLive or SizesChanged(laidOut) then return ns.Refresh() end
+    if next(stale.bags) then ns.UpdateItems(CopyTable(stale.bags)) end
+    if stale.search then UpdateSearch() end
+    if stale.cooldown then
+        for _, button in ipairs(shown) do button:UpdateCooldown(button:HasItem()) end
+    end
+    Fresh()
+    UpdateBagBar()
+    UpdateFooter()
 end
 
 local function UpdateDirty()
@@ -882,7 +923,6 @@ function ns.SetOpen(open)
     if open == W:IsShown() then return end
     if open then
         viewing = nil
-        W.openedAt = GetTime()
         W:Show()
     else
         W:Hide()
@@ -891,12 +931,13 @@ end
 
 W:SetScript("OnShow", function()
     PlaySound(SOUNDKIT.IG_BACKPACK_OPEN)
-    ns.Refresh()
+    Reopen()
 end)
 W:SetScript("OnHide", function()
     PlaySound(SOUNDKIT.IG_BACKPACK_CLOSE)
     flatSearch.edit:SetText("")
     flatSearch.edit:ClearFocus()
+    if focusBag then ns.FocusBag(nil) end
     viewing = nil
 end)
 
@@ -909,9 +950,27 @@ local events = {
     PLAYER_MONEY = "footer", CURRENCY_DISPLAY_UPDATE = "footer",
 }
 
+-- Closed: only what changed is noted, for the next opening
+local function Note(event, what, a, b)
+    if what == "bag" then
+        if a and laidOut[a] then stale.bags[a] = true end
+    elseif what == "all" then
+        stale.all = true
+    elseif what == "items" then
+        if event ~= "UNIT_QUEST_LOG_CHANGED" or a == "player" then stale.all = true end
+    elseif what == "search" then
+        stale.search = true
+    elseif what == "lock" then
+        if b and laidOut[a] then stale.bags[a] = true end
+    elseif what == "cooldown" then
+        stale.cooldown = true
+    end
+end
+
 local function OnEvent(_, event, a, b)
-    if not W:IsShown() or not IsLive() then return end
     local what = events[event]
+    if not W:IsShown() then return Note(event, what, a, b) end
+    if not IsLive() then return end
     if what == "bag" then
         if a and laidOut[a] then dirty[a] = true end
     elseif what == "dirty" then
@@ -952,5 +1011,5 @@ ns.Module(function()
     end
     W:SetScript("OnEvent", OnEvent)
 end, function()
-    if W:IsShown() then ns.Refresh() end
+    ns.Refresh()
 end)

@@ -1,102 +1,118 @@
 -------------------------------------------------------------------------------
 -- TidyBags - Blizzard's bags
 --
--- Blizzard keeps deciding when the bags are open: the bag key, the bag
--- buttons, Escape, and opening at a vendor, mailbox or bank all go through
--- its own functions. While TidyBags is on, its bag frames live under a hidden
--- parent (they still open and close, unseen), and TidyBags' window shows
--- while any of them is open. Closing the window closes Blizzard's bags.
--- Off, Blizzard's frames are back under their own parent and nothing else
--- changes.
+-- While TidyBags is on, the game's functions that open the player's bags
+-- (bag key, bag buttons, vendor, mailbox, bank, ...) open TidyBags' window
+-- instead, so Blizzard's bag frames are never built. Closing stays Blizzard's:
+-- its CloseAllBags is only hooked, and Escape closes the window as a special
+-- frame. The bank's bags and everything with TidyBags off go to the game's
+-- own functions.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
 
-local hidden = CreateFrame("Frame")
-hidden:Hide()
+local W = ns.window
+tinsert(UISpecialFrames, W:GetName())
 
-local function BagFrames()
-    local list = { ContainerFrameCombinedBags }
-    for i = 1, NUM_CONTAINER_FRAMES do
-        list[#list + 1] = _G["ContainerFrame" .. i]
+-- The bags TidyBags shows: backpack, bags 1-4, reagent bag, keyring
+local function Mine(id)
+    return id ~= nil and ((id >= Enum.BagIndex.Backpack and id <= NUM_BAG_SLOTS)
+        or id == ns.REAGENT_BAG or id == ns.KEYRING)
+end
+
+local function On() return ns.P and ns.P.enabled end
+
+-- The frame that opened the bags (vendor, mailbox, ...): only it closes them
+-- when it closes, as in the game
+local opener
+-- the game closed the bags this frame (CloseAllBags); an opening in the same
+-- frame keeps them open
+local closing = false
+
+local function Open()
+    closing = false
+    if not ContainerFrame_AllowedToOpenBags() then return end
+    ns.SetOpen(true)
+end
+
+local function Close()
+    closing = false
+    opener = nil
+    ns.SetOpen(false)
+end
+ns.CloseBags = Close
+
+local function Toggle()
+    if W:IsShown() then Close() else Open() end
+end
+
+local orig = {}
+local mine = {
+    OpenAllBags = function(frame, forceUpdate)
+        if W:IsShown() then
+            closing = false
+            if forceUpdate then ns.Refresh() end
+            return
+        end
+        if frame and not opener then opener = frame:GetName() end
+        Open()
+    end,
+    ToggleAllBags = Toggle,
+    OpenBackpack = Open,
+    ToggleBackpack = Toggle,
+    OpenBag = function(id, force)
+        if not Mine(id) then return orig.OpenBag(id, force) end
+        Open()
+    end,
+    ToggleBag = function(id)
+        if not Mine(id) then return orig.ToggleBag(id) end
+        if id == ns.KEYRING and not GetCVarBool("showKeyring") then return end
+        Toggle()
+    end,
+}
+
+-- Put in place the first time TidyBags is on (a global set by an addon
+-- stays set until a reload); off, each one calls the game's own
+local installed = false
+local function Install()
+    if installed then return end
+    installed = true
+    for name, f in pairs(mine) do
+        orig[name] = _G[name]
+        _G[name] = function(...)
+            if On() then return f(...) end
+            return orig[name](...)
+        end
     end
-    return list
 end
 
--- Each frame's own parent (ContainerFrameContainer or UIParent), taken
--- before TidyBags moves it: off, every frame goes back exactly there
-local original = {}
-local function Reparent()
-    for _, f in ipairs(BagFrames()) do
-        if not original[f] then original[f] = f:GetParent() or UIParent end
-        local parent = ns.P.enabled and hidden or original[f]
-        if f:GetParent() ~= parent then FrameUtil.SetParentMaintainRenderLayering(f, parent) end
-    end
-end
-
--- One check per frame, after Blizzard has finished opening or closing.
--- Opening shows the window at once, in the same frame as Blizzard's bags.
-local pending = false
-local function Sync()
-    pending = false
-    ns.SetOpen(ns.P.enabled and IsAnyBagOpen())
-end
-local function Queue()
-    if ns.P.enabled and not ns.window:IsShown() and IsAnyBagOpen() then ns.SetOpen(true) end
-    if pending then return end
-    pending = true
-    RunNextFrame(Sync)
-end
-
--- Whether the window was open before the current click or key: one opened
--- in this same frame was opened by it
-local function WasOpen()
-    return ns.window:IsShown() and ns.window.openedAt ~= GetTime()
-end
+W:HookScript("OnHide", function() opener = nil end)
 
 local wasEnabled
 ns.Module(function()
-    -- a full screen panel moves Blizzard's bag frames under it
-    hooksecurefunc("ContainerFrame_SetFullScreenFrame", function() if ns.P.enabled then Reparent() end end)
-    hooksecurefunc("ContainerFrame_ClearFullScreenFrame", function() if ns.P.enabled then Reparent() end end)
-
-    for _, name in ipairs({ "OpenAllBags", "CloseAllBags", "ToggleAllBags", "OpenBackpack", "CloseBackpack",
-        "ToggleBackpack", "OpenBag", "CloseBag", "ToggleBag" }) do
-        hooksecurefunc(name, Queue)
-    end
-    -- One window holds every bag, so a bag button (or key) opens or closes
-    -- them all, like the bags key: Blizzard toggled just that bag; all of
-    -- them close if the window was open, else all of them open.
-    -- With separate bags, OpenAllBags opens the backpack through ToggleBag:
-    -- that call is Blizzard's own and is left alone.
-    local toggling = false
-    hooksecurefunc("ToggleBag", function()
-        if toggling or not ns.P.enabled then return end
-        toggling = true
-        local wasOpen = WasOpen()
-        CloseAllBags()
-        if not wasOpen then OpenAllBags() end
-        toggling = false
+    -- the game closing the bags: a frame that did not open them leaves them
+    -- open. A frame later, so Escape finds the window open and closes it
+    -- itself (it then knows something closed)
+    hooksecurefunc("CloseAllBags", function(frame)
+        if not On() or (frame and frame:GetName() ~= opener) or closing then return end
+        closing = true
+        RunNextFrame(function()
+            if closing then Close() end
+        end)
     end)
-    -- The backpack key with combined bags hides only the combined frame, so
-    -- a bag open on its own (the reagent bag, after a vendor opened them all)
-    -- would keep the window up: an open window closes every bag
-    hooksecurefunc("ToggleBackpack", function()
-        if ns.P.enabled and WasOpen() then CloseAllBags() end
-    end)
-    for _, f in ipairs(BagFrames()) do
-        hooksecurefunc(f, "Show", Queue)
-        hooksecurefunc(f, "Hide", Queue)
-        hooksecurefunc(f, "SetShown", Queue)
-    end
 end, function()
-    -- turned on or off: open bags close and open again in the other look
-    -- (Blizzard's frames run their show and hide code while seen)
+    if On() then Install() end
+    -- turned on or off: open bags open again in the other look
     local switched = wasEnabled ~= nil and wasEnabled ~= ns.P.enabled
-    local wasOpen = switched and IsAnyBagOpen()
-    if switched then CloseAllBags() end
     wasEnabled = ns.P.enabled
-    Reparent()
-    if wasOpen then OpenAllBags() end
-    Queue()
+    if not switched then return end
+    if ns.P.enabled then
+        if IsAnyBagOpen() then
+            CloseAllBags()
+            Open()
+        end
+    elseif W:IsShown() then
+        Close()
+        OpenAllBags()
+    end
 end)
