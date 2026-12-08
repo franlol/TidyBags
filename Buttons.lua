@@ -171,6 +171,33 @@ function ns.BagFrame(bag, parent)
     return f
 end
 
+-- Item tooltips sit beside the window, level with the item, so they never
+-- cover the bags: to its right when the screen has room, else to its left.
+-- The anchor type tells the game's comparison tooltips which side to use.
+local ROOM = 320    -- px (UIParent) the right side needs
+local ours = {}     -- [button] = true: the live buttons
+
+local function PlaceTooltip(tooltip, b)
+    local W = ns.window
+    local left, right, top = W:GetLeft(), W:GetRight(), b:GetTop()
+    if not left or not top then return end
+    local ws, us = W:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local y = top * b:GetEffectiveScale() / ws - W:GetTop()
+    local toRight = UIParent:GetRight() - right * ws / us >= ROOM
+    tooltip:SetAnchorType(toRight and "ANCHOR_RIGHT" or "ANCHOR_LEFT", 0, 0)
+    tooltip:ClearAllPoints()
+    if toRight then
+        tooltip:SetPoint("TOPLEFT", W, "TOPRIGHT", 4, y)
+    else
+        tooltip:SetPoint("TOPRIGHT", W, "TOPLEFT", -4, y)
+    end
+end
+
+-- The game places a bag item's tooltip here (on hover and every refresh)
+hooksecurefunc("ContainerFrameItemButton_CalculateItemTooltipAnchors", function(b, tooltip)
+    if ours[b] then PlaceTooltip(tooltip, b) end
+end)
+
 function ns.LiveButton(bag, slot, parent)
     live[bag] = live[bag] or {}
     local b = live[bag][slot]
@@ -179,6 +206,7 @@ function ns.LiveButton(bag, slot, parent)
             "ContainerFrameItemButtonTemplate")
         b:SetID(slot)
         live[bag][slot] = b
+        ours[b] = true
     end
     return b
 end
@@ -307,7 +335,8 @@ end
 -------------------------------------------------------------------------------
 local function SavedEnter(self)
     if not self.item or not self.item.link then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(self, "ANCHOR_NONE")
+    PlaceTooltip(GameTooltip, self)
     GameTooltip:SetHyperlink(self.item.link)
     GameTooltip:Show()
 end
