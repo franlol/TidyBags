@@ -126,6 +126,13 @@ function ns.SetMatches(b, matches)
     if b.Cooldown then b.Cooldown:SetAlpha(matches and 1 or 0.2) end
 end
 
+-- A live item against the game's search and the filter
+function ns.LiveMatches(info)
+    if not info then return true end
+    return not info.isFiltered
+        and ns.FilterMatch(info.itemID, info.hyperlink, info.quality, info.isBound, info.hasNoValue)
+end
+
 -- every change of the settings styles the texts again
 ns.textsVersion = 0
 ns.Module(function() end, function() ns.textsVersion = ns.textsVersion + 1 end)
@@ -275,7 +282,7 @@ function ns.UpdateLive(b, owner)
     b:UpdateCooldown(texture)
     b:SetReadable(info and info.isReadable)
     b:CheckUpdateTooltip(owner)
-    b.tbMatches = not (info and info.isFiltered)
+    b.tbMatches = ns.LiveMatches(info)
     ns.SetMatches(b, b.tbMatches)
 
     ns.UpdateLock(b, info)
@@ -342,6 +349,7 @@ function ns.UpdateSaved(b, item, search)
         local name = item and ItemName(item)
         match = name ~= nil and name:lower():find(search:lower(), 1, true) ~= nil
     end
+    if match and item then match = ns.FilterMatch(item.id, item.link, item.quality, item.bound) end
     ns.SetMatches(b, match)
     Paint(b, item ~= nil, item and item.quality)
     local level = item and item.link and ns.P.ilvl and IsGear(id) and C_Item.GetDetailedItemLevelInfo(item.link)

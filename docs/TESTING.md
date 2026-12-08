@@ -14,6 +14,7 @@
 - [ ] Junk shows the coin at a vendor and is grey when the option is on
 - [ ] Item level on equipment; quality border on and off, both looks
 - [ ] Search greys what does not match; cleared when the window closes
+- [ ] Filter button: menu lists only the rarities and types in the bags; checks keep it open; same group = any, groups together = all; BoE dims bound items; Junk / Sellable / Not sellable; button looks pressed (Blizzard) or has the accent border (Flaty) while on; works with the search and on other characters (BoE only after they log in once); cleared when the window closes
 
 ## Bags
 - [ ] Reagent bag: apart (title + free count) or with the rest

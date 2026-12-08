@@ -4,7 +4,7 @@
 -- TidyBagsDB.chars[character] = {
 --     name, realm, class, money,
 --     bags = { [bagID] = { size, link (the bag item),
---              items = { [slot] = { id, link, count, icon, quality } } } },
+--              items = { [slot] = { id, link, count, icon, quality, bound } } } },
 -- }
 -- The bags of the character in play are saved after every change, so the
 -- other characters can see them, and the tooltips can count them.
@@ -38,7 +38,7 @@ local function SaveBag(bags, bag)
         local info = C_Container.GetContainerItemInfo(bag, slot)
         if info then
             saved.items[slot] = { id = info.itemID, link = info.hyperlink, count = info.stackCount,
-                icon = info.iconFileID, quality = info.quality }
+                icon = info.iconFileID, quality = info.quality, bound = info.isBound }
         end
     end
     bags[bag] = saved

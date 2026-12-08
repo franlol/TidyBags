@@ -21,6 +21,7 @@ Core.lua
 Data.lua
 Tooltip.lua
 Buttons.lua
+Filter.lua
 Window.lua
 Blizzard.lua
 Options.lua

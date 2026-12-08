@@ -21,6 +21,18 @@ ns.translations.esES = {
     ["Keyring"] = "Llavero",
     ["Total"] = "Total",
 
+    -- Filter
+    ["Filter"] = "Filtro",
+    ["Rarity"] = "Calidad",
+    ["Binding"] = "Ligado",
+    ["Binds when equipped"] = "Se liga al equiparlo",
+    ["Type"] = "Tipo",
+    ["Sell value"] = "Valor de venta",
+    ["Junk"] = "Basura",
+    ["Sellable"] = "Vendible",
+    ["Not sellable"] = "No vendible",
+    ["Clear filters"] = "Quitar filtros",
+
     -- Options
     ["Bags"] = "Bolsas",
     ["Enabled"] = "Activado",

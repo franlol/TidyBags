@@ -111,7 +111,7 @@ local function Tool(icon, tip, onClick)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function(self)
-        if self.flat then self:SetBackdropBorderColor(unpack(T.border)) end
+        if self.flat then self:SetBackdropBorderColor(unpack(self.active and T.accent or T.border)) end
         GameTooltip:Hide()
     end)
     tools[#tools + 1] = b
@@ -179,6 +179,19 @@ charTool = Tool("classicon-warrior", function() return L["Characters"] end, func
         end)
     end
 end)
+
+-- Filter: the game's menu with the item filter (Filter.lua); while one is
+-- on, the button looks pressed (Blizzard) or has the accent border (Flaty)
+local filterTool = Tool("Map-Filter-Button", function() return L["Filter"] end, function(self)
+    ns.OpenFilter(self)
+end)
+
+local function PaintFilterTool()
+    local on = ns.FilterActive()
+    filterTool.active = on
+    filterTool:SetIcon(on and "Map-Filter-Button-down" or "Map-Filter-Button")
+    if filterTool.flat then filterTool:SetBackdropBorderColor(unpack(on and T.accent or T.border)) end
+end
 
 -------------------------------------------------------------------------------
 -- Search: the game's item search (it also greys items in Blizzard's frames)
@@ -740,7 +753,7 @@ function ns.Layout()
     if not live then ns.HideSaved(savedIndex + 1) end
 
     local gridW = cols * step - gap
-    local width = math.max(gridW, isFlat and 300 or 320) + 2 * PAD
+    local width = math.max(gridW, isFlat and 324 or 348) + 2 * PAD
     grid:ClearAllPoints()
     grid:SetPoint("TOPLEFT", W, "TOPLEFT", left, -top)
     grid:SetSize(gridW, math.max(height, 1))
@@ -777,10 +790,11 @@ function ns.Layout()
         for _, b in ipairs(tools) do StyleTool(b, isFlat) end
         if isFlat then UI.Backdrop(flat, T.window, T.windowBorder) end
     end
+    PaintFilterTool()
     sortTool:SetEnabled(live)
     sortTool:SetAlpha(live and 1 or 0.4)
 
-    local list = { charTool, bagsTool, sortTool }
+    local list = { charTool, bagsTool, sortTool, filterTool }
     local box = isFlat and flatSearch or blizzSearch
     if isFlat then
         flat.title:SetText(name)
@@ -868,9 +882,37 @@ end
 local function UpdateSearch()
     for _, b in ipairs(shown) do
         local info = C_Container.GetContainerItemInfo(b:GetBagID(), b:GetID())
-        b.tbMatches = not (info and info.isFiltered)
+        b.tbMatches = ns.LiveMatches(info)
         ns.SetMatches(b, b.tbMatches and (focusBag == nil or b:GetBagID() == focusBag))
     end
+end
+
+-- The filter changed (Filter.lua): the items' matches again
+function ns.FilterChanged()
+    PaintFilterTool()
+    if not W:IsShown() then return end
+    if IsLive() then UpdateSearch() else UpdateShown() end
+end
+
+-- The filter menu, with the rarities and types the items shown hold
+function ns.OpenFilter(owner)
+    local present = { quality = {}, type = {} }
+    local live = IsLive()
+    for _, b in ipairs(shown) do
+        local id, quality
+        if live then
+            local info = C_Container.GetContainerItemInfo(b:GetBagID(), b:GetID())
+            id, quality = info and info.itemID, info and info.quality
+        elseif b.savedItem then
+            id, quality = b.savedItem.id, b.savedItem.quality
+        end
+        if id then
+            if quality then present.quality[quality] = true end
+            local classID = select(6, C_Item.GetItemInfoInstant(id))
+            if classID then present.type[classID] = true end
+        end
+    end
+    ns.FilterMenu(owner, present)
 end
 
 -- What changed while the window was closed, so opening it updates only
@@ -937,6 +979,12 @@ W:SetScript("OnHide", function()
     PlaySound(SOUNDKIT.IG_BACKPACK_CLOSE)
     flatSearch.edit:SetText("")
     flatSearch.edit:ClearFocus()
+    -- the filter goes with the search
+    if ns.FilterActive() then
+        ns.ClearFilter()
+        PaintFilterTool()
+        stale.search = true
+    end
     if focusBag then ns.FocusBag(nil) end
     viewing = nil
 end)
