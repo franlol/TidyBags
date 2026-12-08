@@ -15,7 +15,7 @@
 - [ ] Item level on equipment; quality border on and off, both looks
 - [ ] Search greys what does not match; cleared when the window closes
 - [ ] Item tooltips (live, saved, locked slots) sit beside the window level with the item: right when the screen has room, else left; compare tooltips go to the same side; no jump on tooltip refresh (hold shift)
-- [ ] Filter button: menu lists only the rarities and types in the bags; checks keep it open; same group = any, groups together = all; BoE dims bound items; Junk / Sellable / Not sellable; button looks pressed (Blizzard) or has the accent border (Flaty) while on; works with the search and on other characters (BoE only after they log in once); cleared when the window closes
+- [ ] Filter button: menu opens beside the window (right if room, else left), top aligned, never over the bags; lists only the rarities and types in the bags; checks keep it open; same group = any, groups together = all; BoE dims bound items; Junk / Sellable / Not sellable; button looks pressed (Blizzard) or has the accent border (Flaty) while on; works with the search and on other characters (BoE only after they log in once); cleared when the window closes
 
 ## Bags
 - [ ] Reagent bag: apart (title + free count) or with the rest

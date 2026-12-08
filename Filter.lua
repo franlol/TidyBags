@@ -73,8 +73,27 @@ local function QualityName(q)
     return name
 end
 
+-- The menu opens beside the window, level with its top, so it never covers
+-- the bags: to its right when the screen has room, else to its left
+local ROOM = 200    -- px (UIParent) the right side needs
+
+local function Beside()
+    local W = ns.window
+    local toRight = UIParent:GetRight() - W:GetRight() * W:GetEffectiveScale() / UIParent:GetEffectiveScale() >= ROOM
+    if toRight then return CreateAnchor("TOPLEFT", W, "TOPRIGHT", 4, 0) end
+    return CreateAnchor("TOPRIGHT", W, "TOPLEFT", -4, 0)
+end
+
+local function Open(owner, generator)
+    local root = MenuUtil.CreateRootMenuDescription(MenuVariants.GetDefaultContextMenuMixin())
+    Menu.PopulateDescription(generator, owner, root)
+    if Menu.GetManager():OpenMenu(owner, root, Beside()) then
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+    end
+end
+
 function ns.FilterMenu(owner, present)
-    MenuUtil.CreateContextMenu(owner, function(_, root)
+    Open(owner, function(_, root)
         root:CreateTitle(L["Rarity"])
         -- Poor (0) to Legendary (5): Forever has no artifacts or heirlooms
         for q = 0, 5 do
