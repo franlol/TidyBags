@@ -182,9 +182,14 @@ end)
 
 -- Filter: the game's menu with the item filter (Filter.lua); while one is
 -- on, the button looks pressed (Blizzard) or has the accent border (Flaty)
-local filterTool = Tool("Map-Filter-Button", function() return L["Filter"] end, function(self)
-    ns.OpenFilter(self)
+local filterTool = Tool("Map-Filter-Button", function() return L["Filter"] end, function(self, button)
+    if button == "LeftButton" then ns.OpenFilter(self) end
 end)
+-- a left press on it is not a click outside the menu (the game's rule for
+-- dropdown buttons), so its click can close the menu
+function filterTool:HandlesGlobalMouseEvent(button, event)
+    return event == "GLOBAL_MOUSE_DOWN" and button == "LeftButton"
+end
 
 local function PaintFilterTool()
     local on = ns.FilterActive()

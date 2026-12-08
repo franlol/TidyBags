@@ -84,10 +84,19 @@ local function Beside()
     return CreateAnchor("TOPRIGHT", W, "TOPLEFT", -4, 0)
 end
 
+-- The button toggles the menu: open again closes it
+local lastRoot
+
 local function Open(owner, generator)
+    local manager = Menu.GetManager()
+    if lastRoot and manager:IsMenuDescriptionOpen(lastRoot) then
+        manager:CloseMenus()
+        return
+    end
     local root = MenuUtil.CreateRootMenuDescription(MenuVariants.GetDefaultContextMenuMixin())
     Menu.PopulateDescription(generator, owner, root)
-    if Menu.GetManager():OpenMenu(owner, root, Beside()) then
+    lastRoot = root
+    if manager:OpenMenu(owner, root, Beside()) then
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
     end
 end
