@@ -76,8 +76,8 @@ end
 function ns.FilterMenu(owner, present)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle(L["Rarity"])
-        -- Poor (0) to Heirloom (7)
-        for q = 0, 7 do
+        -- Poor (0) to Legendary (5): Forever has no artifacts or heirlooms
+        for q = 0, 5 do
             local name = QualityName(q)
             if name and (present.quality[q] or F.quality[q]) then
                 root:CreateCheckbox(name, function() return F.quality[q] == true end,
