@@ -85,20 +85,19 @@ local function Beside()
 end
 
 -- The button toggles the menu: open again closes it
-local lastRoot
+local menu
 
 local function Open(owner, generator)
     local manager = Menu.GetManager()
-    if lastRoot and manager:IsMenuDescriptionOpen(lastRoot) then
+    if menu and manager:GetOpenMenu() == menu then
         manager:CloseMenus()
+        menu = nil
         return
     end
     local root = MenuUtil.CreateRootMenuDescription(MenuVariants.GetDefaultContextMenuMixin())
     Menu.PopulateDescription(generator, owner, root)
-    lastRoot = root
-    if manager:OpenMenu(owner, root, Beside()) then
-        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-    end
+    menu = manager:OpenMenu(owner, root, Beside())
+    if menu then PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON) end
 end
 
 function ns.FilterMenu(owner, present)
