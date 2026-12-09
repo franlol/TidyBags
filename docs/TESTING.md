@@ -40,3 +40,20 @@
 - [ ] The window's top stays put when it grows or shrinks (bag toggles, item size, columns); dragging keeps the new place after a reload
 - [ ] Texts: count and item level font, size, outline, position and offsets; they keep their size on screen when the item size changes; Reset
 - [ ] Profiles: new, copy, reset, delete; language switch rebuilds the window
+
+## Bank
+Every view draws from one description (View.lua), so the bank looks and works as the bags: check it side by side with the bags view.
+- [ ] `/tb bank` at a banker: "At a banker: yes", the game shows the bank, bags/slots/items match the bank window; away: "no", the counts stay
+- [ ] Bank button (next to the characters button): pressed look (accent border Flaty, checked highlight Blizzard); title "Name · Bank"; click again: the bags
+- [ ] Same item look as the bags view, both looks, live and saved: one border per item (quality or flat), empty slots the same, item level, junk grey
+- [ ] Row: the bank (bank icon), then its bags (their icons, tooltip the bag); free counts while live; click hides / shows its slots; hover outlines the bag's slots and dims the rest (live and saved, other characters too)
+- [ ] 8 columns; the window keeps at least the bags' width
+- [ ] Never visited: "Visit a banker to see this bank.", no row, no free count
+- [ ] Live at the banker: left click picks up, right click moves to the bags, shift click splits, modified clicks link; right click in the bags moves into the bank; changes in either window show at once; a bag on the cursor goes into a bank bag slot, a bank bag drags out; sort button sorts the bank (tooltip "Clean Up Bank"); the game's search greys bank items
+- [ ] Walking away / closing the bank window: the saved bank at once, with the last change; sort greyed; "Saved 1 Min ago"
+- [ ] A bank saved before this version shows without visiting the banker again
+- [ ] Search and filter in the bank view; while searching, the bank button counts the matches on the other side
+- [ ] Characters menu: "Warband Bank" last once seen (only if the game has it)
+- [ ] Closing and opening again shows the bags of the character in play
+- [ ] Tooltips: "3" bags only, "Bank 20" bank only, "3 · Bank 20" both; money tooltip
+- [ ] Other characters' banks show after they visit a banker once

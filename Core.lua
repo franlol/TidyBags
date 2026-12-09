@@ -207,8 +207,12 @@ ev:SetScript("OnEvent", function(self, event, name)
 end)
 
 -------------------------------------------------------------------------------
--- /tidybags (or /tb): the options
+-- /tidybags (or /tb): the options; /tb bank: what TidyBags knows of the banks
 -------------------------------------------------------------------------------
 SLASH_TIDYBAGS1 = "/tidybags"
 SLASH_TIDYBAGS2 = "/tb"
-SlashCmdList.TIDYBAGS = function() ns.ToggleOptions() end
+SlashCmdList.TIDYBAGS = function(msg)
+    msg = strtrim(msg or ""):lower()
+    if msg == "bank" then return ns.BankCheck() end
+    ns.ToggleOptions()
+end

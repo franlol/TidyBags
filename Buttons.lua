@@ -1,11 +1,14 @@
 -------------------------------------------------------------------------------
 -- TidyBags - Item buttons
 --
--- Live buttons (the character in play) are Blizzard's own container item
--- buttons, so using, selling, splitting, dragging and their tooltips are the
--- game's. Each button's bag comes from its parent frame's ID, as in
--- Blizzard's bags. Saved buttons (other characters) only show the item:
--- tooltip on hover and modified clicks (link, dress up).
+-- Live buttons (the game's own bags, the bank at a banker) are Blizzard's
+-- own container item buttons, so using, selling, splitting, dragging and
+-- their tooltips are the game's. Each button's bag comes from its parent
+-- frame's ID, as in Blizzard's bags. Saved buttons (other characters, a bank
+-- away from the banker) only show the item: tooltip on hover and modified
+-- clicks (link, dress up).
+-- The window asks for a slot's button (ns.SlotButton) and updates it
+-- (ns.UpdateItem) the same way for both; one Paint draws both looks on both.
 -- Every button keeps Blizzard's size (37 px) and is scaled to the chosen
 -- size, so Blizzard's glows and overlays scale with it.
 -------------------------------------------------------------------------------
@@ -331,7 +334,7 @@ function ns.UpdateLock(b, info)
 end
 
 -------------------------------------------------------------------------------
--- Saved buttons (other characters)
+-- Saved buttons (other characters, the bank)
 -------------------------------------------------------------------------------
 local function SavedEnter(self)
     if not self.item or not self.item.link then return end
@@ -349,6 +352,10 @@ function ns.SavedButton(i, parent)
     local b = saved[i]
     if not b then
         b = CreateFrame("ItemButton", "TidyBagsSaved" .. i, parent)
+        b.tbSaved = true
+        -- an empty slot in the game's bag slot art, as the live ones
+        b.emptyBackgroundAtlas = "bags-item-slot64"
+
         b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b:SetScript("OnEnter", SavedEnter)
         b:SetScript("OnLeave", GameTooltip_Hide)
@@ -366,21 +373,75 @@ local function ItemName(item)
     return item.link and item.link:match("%[(.-)%]")
 end
 
+-- A saved item against the search (its name) and the filter; an empty slot
+-- (nil) matches only an empty search
+function ns.SavedMatches(item, search)
+    if search and search ~= "" then
+        local name = item and ItemName(item)
+        if not name or not name:lower():find(search:lower(), 1, true) then return false end
+    end
+    if item then return ns.FilterMatch(item.id, item.link, item.quality, item.bound) end
+    return true
+end
+
+-- The button's own methods, as UpdateLive: the same drawing for both
 function ns.UpdateSaved(b, item, search)
     b.item = item
     local id = item and item.id
-    SetItemButtonTexture(b, item and item.icon)
+    b:SetItemButtonTexture(item and item.icon)
     SetItemButtonCount(b, item and item.count)
     SetItemButtonQuality(b, item and item.quality, item and item.link)
     SetItemButtonDesaturated(b, ns.P.junk and item and item.quality == Enum.ItemQuality.Poor)
-    local match = true
-    if search and search ~= "" then
-        local name = item and ItemName(item)
-        match = name ~= nil and name:lower():find(search:lower(), 1, true) ~= nil
-    end
-    if match and item then match = ns.FilterMatch(item.id, item.link, item.quality, item.bound) end
-    ns.SetMatches(b, match)
+    b.tbMatches = ns.SavedMatches(item, search)
+    ns.SetMatches(b, b.tbMatches)
     Paint(b, item ~= nil, item and item.quality)
     local level = item and item.link and ns.P.ilvl and IsGear(id) and C_Item.GetDetailedItemLevelInfo(item.link)
     ShowLevel(b, id, level, item and item.quality)
+end
+
+-------------------------------------------------------------------------------
+-- One API for both kinds
+-------------------------------------------------------------------------------
+-- The button of a slot of the view (ns.view.Build): the game's own (live),
+-- or saved button i
+function ns.SlotButton(d, bag, slot, i, parent)
+    if d.live then return ns.LiveButton(bag, slot, parent) end
+    local b = ns.SavedButton(i, parent)
+    b.tbBag, b.savedItem = bag, d.src:Item(bag, slot)
+    return b
+end
+
+-- the bag a button shows a slot of
+function ns.BagOf(b)
+    return b.tbBag or b:GetBagID()
+end
+
+-- A button drawn again: the game's update and the style (live), or the saved
+-- item. owner: the tooltip's owner (a live button keeps its tooltip)
+function ns.UpdateItem(b, search, owner)
+    if b.tbSaved then
+        ns.UpdateSaved(b, b.savedItem, search)
+    else
+        ns.UpdateLive(b, owner)
+    end
+end
+
+-- Only whether it matches the search and the filter
+function ns.UpdateMatch(b, search)
+    if b.tbSaved then
+        b.tbMatches = ns.SavedMatches(b.savedItem, search)
+    else
+        b.tbMatches = ns.LiveMatches(C_Container.GetContainerItemInfo(b:GetBagID(), b:GetID()))
+    end
+    return b.tbMatches
+end
+
+-- The item's id and quality (the filter menu lists what the window holds)
+function ns.ItemOf(b)
+    if b.tbSaved then
+        local item = b.savedItem
+        return item and item.id, item and item.quality
+    end
+    local info = C_Container.GetContainerItemInfo(b:GetBagID(), b:GetID())
+    return info and info.itemID, info and info.quality
 end
