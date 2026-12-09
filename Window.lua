@@ -970,6 +970,7 @@ function ns.SetOpen(open)
     if open == W:IsShown() then return end
     if open then
         viewing = nil
+        W.openedAt = GetTime()
         W:Show()
     else
         W:Hide()
