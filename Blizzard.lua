@@ -75,9 +75,15 @@ local function WasOpen()
     return ns.window:IsShown() and ns.window.openedAt ~= GetTime()
 end
 
-function ns.CloseBags()
-    CloseAllBags()
+-- Closes the bags as the bags key does (ToggleAllBags), one by one: never
+-- through CloseAllBags, which clears the game's record of the panel that
+-- opened them (bank, mailbox, vendor). Cleared by TidyBags, that record
+-- would taint the next panel that opens the bags, and item use with it.
+local function CloseBags()
+    CloseBackpack()
+    for i = 1, NUM_TOTAL_BAG_FRAMES do CloseBag(i) end
 end
+ns.CloseBags = CloseBags
 
 local wasEnabled
 ns.Module(function()
@@ -99,7 +105,7 @@ ns.Module(function()
         if toggling or not On() or not Mine(id) then return end
         toggling = true
         local wasOpen = WasOpen()
-        CloseAllBags()
+        CloseBags()
         if not wasOpen then OpenAllBags() end
         toggling = false
     end)
@@ -107,7 +113,7 @@ ns.Module(function()
     -- a bag open on its own (the reagent bag, after a vendor opened them all)
     -- would keep the window up: an open window closes every bag
     hooksecurefunc("ToggleBackpack", function()
-        if On() and WasOpen() then CloseAllBags() end
+        if On() and WasOpen() then CloseBags() end
     end)
     -- a frame takes its bag when it opens: placed then
     for _, f in ipairs(BagFrames()) do
@@ -120,7 +126,7 @@ end, function()
     -- (Blizzard's frames run their show and hide code while seen)
     local switched = wasEnabled ~= nil and wasEnabled ~= ns.P.enabled
     local wasOpen = switched and IsAnyBagOpen()
-    if switched then CloseAllBags() end
+    if switched then CloseBags() end
     wasEnabled = ns.P.enabled
     PlaceAll()
     if wasOpen then OpenAllBags() end
