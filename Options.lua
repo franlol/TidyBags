@@ -4,7 +4,8 @@
 --   Look       : style, columns, item size, spacing, scale, window
 --   Items      : item level, quality border, junk, the reagent bag, sorting
 --   Characters : tooltip counts, saved characters
---   Profiles   : profile in use, new, copy, reset, delete
+--   General    : minimap button, language
+--   Profiles   : profiles, export / import
 -- "Bags" (header) opens the bags, to see every change at once.
 -------------------------------------------------------------------------------
 
@@ -12,12 +13,12 @@ local _, ns = ...
 local L = ns.L
 
 local UI = LibStub("LibFlatyUI-1.0"):New({ accent = ns.ACCENT })
+ns.UI = UI
 UI.OnChange = function() UI.RefreshAll() end
-local STRINGS = { confirm = "Click again to confirm", search = "Search...", accept = "Accept",
-    cancel = "Cancel", reset = "Reset", none = "None" }
-UI.strings = setmetatable({}, { __index = function(_, key) return L[STRINGS[key]] end })
+UI.Translate(L)
 
 local win
+local Build   -- builds the window (below)
 
 -- getter / setter of a profile setting; every change is applied
 local function Bind(key)
@@ -38,21 +39,6 @@ local function O(opts)
     local extra = opts.enableIf
     opts.enableIf = extra and function() return On() and extra() end or On
     return opts
-end
-
-local function Rebuild()
-    -- the window is built again in the new language, same page and place
-    local current = win.current
-    local point, _, relPoint, x, y = win:GetPoint(1)
-    win:Hide()
-    win = nil
-    wipe(UI.widgets)
-    wipe(UI.pages)
-    ns.ToggleOptions()
-    win:ClearAllPoints()
-    win:SetPoint(point, UIParent, relPoint, x, y)
-    win:Select(current)
-    ns.ApplyAll()
 end
 
 -------------------------------------------------------------------------------
@@ -86,21 +72,12 @@ local function BuildLook(container)
     card:Add(UI.Check(card, L["Bag slots"], g, s, O()))
     g, s = Bind("locked")
     card:Add(UI.Check(card, L["Lock position"], g, s, O()))
-    card:Add(UI.Check(card, L["Minimap icon"], function() return not ns.db.icon.hide end,
-        function(v) ns.SetMinimapIcon(v) end))
     card:Add(UI.Buttons(card, {
         { L["Reset position"], function()
             ns.P.pos = ns.Copy(ns.defaults.pos)
             ns.ApplyAll()
         end, "danger", confirm = true },
     }, O()))
-
-    card = page:Add(2, UI.Card(page.content, L["Language"]))
-    card:Add(UI.Segmented(card, nil, { { "enUS", "English" }, { "esES", "Español" } },
-        function() return ns.db.language or "enUS" end, function(v)
-            ns.SetLanguagePref(v)
-            Rebuild()
-        end))
 
     page:Layout()
 end
@@ -243,69 +220,47 @@ end
 -------------------------------------------------------------------------------
 -- Profiles
 -------------------------------------------------------------------------------
-local function ProfileList(othersOnly)
-    local out = {}
-    for _, name in ipairs(ns.ProfileNames()) do
-        if not othersOnly or name ~= ns.profileName then out[#out + 1] = { name, name } end
-    end
-    return out
+local function BuildGeneral(container)
+    local page = UI.Page(container, 2)
+    UI.AddonCard(page, 1, { minimap = ns.minimapButton, language = {
+        get = function() return ns.db.language or "enUS" end,
+        set = function(v)
+            if v == (ns.db.language or "enUS") then return end
+            ns.SetLanguagePref(v)
+            ns.ApplyAll()
+            UI.Rebuild(win, Build)
+        end,
+    } })
+    page:Layout()
 end
 
 local function BuildProfiles(container)
     local page = UI.Page(container, 2)
-
-    local card = page:Add(1, UI.Card(page.content, L["This character"],
-        L["Several characters can share a profile."]))
-    card:Add(UI.Dropdown(card, L["Profile in use"], function() return ProfileList(false) end,
-        function() return ns.profileName end, function(v) ns.UseProfile(v) UI.RefreshAll() end))
-    local newName = ""
-    card:Add(UI.Input(card, L["New profile"], function() return newName end, function(v)
-        v = strtrim(v or "")
-        if v == "" then return end
-        ns.UseProfile(v)
-        newName = ""
-        UI.RefreshAll()
-    end))
-
-    card = page:Add(2, UI.Card(page.content, L["Manage"]))
-    local hasOthers = function() return #ProfileList(true) > 0 end
-    card:Add(UI.Buttons(card, {
-        { L["Copy from"] .. "...", function(self)
-            UI.Menu(self, ProfileList(true), function(name)
-                UI.Dialog(L["This replaces every setting of the profile in use. Continue?"], L["Copy"], function()
-                    ns.CopyProfile(name)
-                    UI.RefreshAll()
-                end)
-            end)
-        end },
-    }, { enableIf = hasOthers }))
-    card:Add(UI.Buttons(card, {
-        { L["Reset this profile"], function() ns.ResetProfile() UI.RefreshAll() end, "danger", confirm = true },
-    }))
-    card:Add(UI.Buttons(card, {
-        { L["Delete profile"] .. "...", function(self)
-            UI.Menu(self, ProfileList(true), function(name)
-                UI.Dialog(L["Delete the profile \"%s\"?"]:format(name), L["Delete"], function()
-                    ns.DeleteProfile(name)
-                    UI.RefreshAll()
-                end)
-            end)
-        end, "danger" },
-    }, { enableIf = hasOthers }))
-
+    UI.ProfileCards(page, {
+        names = ns.ProfileNames,
+        current = function() return ns.profileName end,
+        use = ns.UseProfile,
+        copy = ns.CopyProfile,
+        reset = ns.ResetProfile,
+        delete = ns.DeleteProfile,
+        share = { tag = "TIDYBAGS1", name = "TidyBags", get = function() return ns.P end, set = ns.ReplaceProfile },
+    })
     page:Layout()
 end
 
 -------------------------------------------------------------------------------
 -- Window
 -------------------------------------------------------------------------------
-local function Build()
+function Build()
     win = UI.Window({ name = "TidyBagsOptions", title = "TidyBags", version = ns.version,
         logo = "Interface\\Icons\\INV_Misc_Bag_08", width = 600, height = 440, navWidth = 110 })
+    win:AddSection(L["BAGS"])
     win:AddNav("look", L["Look"], BuildLook)
     win:AddNav("items", L["Items"], BuildItems)
     win:AddNav("texts", L["Texts"], BuildTexts)
     win:AddNav("characters", L["Characters"], BuildCharacters)
+    win:AddSection(L["SETTINGS"])
+    win:AddNav("general", L["General"], BuildGeneral)
     win:AddNav("profiles", L["Profiles"], BuildProfiles)
     UI.OnRefresh = function()
         win:SetSubtitle(L["Profile: %s"]:format(ns.profileName or ""))
@@ -313,6 +268,7 @@ local function Build()
     win:AddHeaderButton(L["Bags"], function() ToggleAllBags() end,
         function() return ns.window:IsShown() end)
     win:Select("look")
+    return win
 end
 
 -- the bags opening or closing light the header button

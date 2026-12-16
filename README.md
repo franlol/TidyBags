@@ -8,7 +8,7 @@ All your bags in one clean window, for WoW Forever.
 - Your bank, live at the banker (move, sort, search as in the bags) and saved for anywhere else, plus the Warband bank: browse them, search them, and see bank counts in tooltips
 - Two looks: Flaty and Blizzard
 
-Open the options with `/tb` or the minimap icon.
+Open the options with `/tb` or the minimap button.
 
 ## License
 
