@@ -25,12 +25,15 @@ end
 
 local function On() return ns.P and ns.P.enabled end
 
+local frames
 local function BagFrames()
-    local list = { ContainerFrameCombinedBags }
-    for i = 1, NUM_CONTAINER_FRAMES do
-        list[#list + 1] = _G["ContainerFrame" .. i]
+    if not frames then
+        frames = { ContainerFrameCombinedBags }
+        for i = 1, NUM_CONTAINER_FRAMES do
+            frames[#frames + 1] = _G["ContainerFrame" .. i]
+        end
     end
-    return list
+    return frames
 end
 
 -- Each frame's own parent (ContainerFrameContainer, UIParent or a full
@@ -48,9 +51,13 @@ local function PlaceAll()
     for _, f in ipairs(BagFrames()) do Place(f) end
 end
 
+-- Read from the frames themselves, never through IsBagOpen: that builds
+-- Blizzard's cached list of bag frames when it is empty (after login), and
+-- built by TidyBags the list would taint the bank's OnShow (tab purchase)
+-- and item use for the whole session.
 local function AnyMineOpen()
-    for _, id in ipairs(MINE) do
-        if IsBagOpen(id) then return true end
+    for _, f in ipairs(BagFrames()) do
+        if f:IsShown() and (f == ContainerFrameCombinedBags or Mine(f:GetBagID())) then return true end
     end
     return false
 end
@@ -125,7 +132,7 @@ end, function()
     -- turned on or off: open bags close and open again in the other look
     -- (Blizzard's frames run their show and hide code while seen)
     local switched = wasEnabled ~= nil and wasEnabled ~= ns.P.enabled
-    local wasOpen = switched and IsAnyBagOpen()
+    local wasOpen = switched and AnyMineOpen()
     if switched then CloseBags() end
     wasEnabled = ns.P.enabled
     PlaceAll()
