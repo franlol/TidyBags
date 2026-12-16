@@ -101,15 +101,9 @@ function ns.CharName()
     return name or "?"
 end
 
-local function CharKey()
-    return ns.CharName() .. " - " .. (GetRealmName() or "?")
-end
-
 -------------------------------------------------------------------------------
 -- Profiles
 -------------------------------------------------------------------------------
-local DEFAULT = "Default"
-
 -- Older settings in the current form
 local function Migrate(p)
     -- "hidden" reagent bag or keyring: now an unchecked bag in the bag slots row
@@ -127,59 +121,19 @@ local function FillProfile(p)
     Fill(p, ns.defaults)
 end
 
-local function SetProfile(name)
-    local db = ns.db
-    db.profiles[name] = db.profiles[name] or {}
-    db.profileOf[ns.charKey] = name
-    ns.profileName = name
-    ns.P = db.profiles[name]
-    FillProfile(ns.P)
+-- The profiles: LibFlatyUI's store (ns.profiles); ns.P is the one in use
+local function LoadProfiles()
+    ns.profiles = LibStub("LibFlatyUI-1.0").Profiles(ns.db, {
+        complete = FillProfile,
+        loaded = function(p, name) ns.P, ns.profileName = p, name end,
+        apply = function() ns.ApplyAll() end,
+    })
+    ns.charKey = ns.profiles.key
 end
 
 -- Whether a bag's slots are shown (the bag slots row)
 function ns.BagShown(bag)
     return not ns.P.hiddenBags[bag]
-end
-
-function ns.UseProfile(name)
-    SetProfile(name)
-    ns.ApplyAll()
-end
-
--- Every setting of the profile in use replaced by data: a copy of another
--- profile, or one imported from text (plain data, LibFlatyUI's reader)
-function ns.ReplaceProfile(data)
-    wipe(ns.P)
-    for k, v in pairs(data) do ns.P[k] = v end
-    FillProfile(ns.P)
-    ns.ApplyAll()
-end
-
-function ns.CopyProfile(from)
-    local src = ns.db.profiles[from]
-    if not src or from == ns.profileName then return end
-    ns.ReplaceProfile(Copy(src))
-end
-
-function ns.ResetProfile()
-    wipe(ns.P)
-    Fill(ns.P, ns.defaults)
-    ns.ApplyAll()
-end
-
-function ns.DeleteProfile(name)
-    if name == ns.profileName then return end
-    ns.db.profiles[name] = nil
-    for char, p in pairs(ns.db.profileOf) do
-        if p == name then ns.db.profileOf[char] = nil end
-    end
-end
-
-function ns.ProfileNames()
-    local list = {}
-    for name in pairs(ns.db.profiles) do list[#list + 1] = name end
-    table.sort(list)
-    return list
 end
 
 function ns.SetLanguagePref(lang)
@@ -200,13 +154,10 @@ ev:SetScript("OnEvent", function(self, event, name)
         TidyBagsDB = TidyBagsDB or {}
         ns.db = TidyBagsDB
         ns.db.chars = ns.db.chars or {}
-        ns.db.profiles = ns.db.profiles or {}
-        ns.db.profileOf = ns.db.profileOf or {}
         ns.db.icon = ns.db.icon or {}
         ns.SetLanguage(ns.db.language or "enUS")
     else
-        ns.charKey = CharKey()
-        SetProfile(ns.db.profileOf[ns.charKey] or DEFAULT)
+        LoadProfiles()
         for _, m in ipairs(ns.modules) do m.start() end
         ns.ApplyAll()
     end
