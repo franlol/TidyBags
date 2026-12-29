@@ -9,8 +9,6 @@
 -- }
 -- The bank is saved as bags: its first bag is the bank itself, the others
 -- the bags in its bag slots.
--- TidyBagsDB.warband = { time, money, order, bags }: the account's bank,
--- shared by every character (when the game has it).
 -- The bags of the character in play are saved after every change, so the
 -- other characters can see them, and the tooltips can count them. The bank
 -- can only be read at a banker: it is saved there, after every change.
@@ -127,27 +125,13 @@ function ns.ForgetCharacter(key)
     ns.db.chars[key] = nil
     counts[key] = nil
     charList = nil
+    ns.CharacterForgotten(key)
 end
 
--- The account's bank, in the character picker and the tooltips
-ns.WARBAND = "*warband"
-
--- its name, in the game's words
-function ns.WarbandName()
-    return ACCOUNT_BANK_PANEL_TITLE or ns.L["Warband bank"]
-end
-
--- The saved bank of a character, or the account's (ns.WARBAND); nil until
--- seen at a banker
+-- The saved bank of a character; nil until seen at a banker
 function ns.BankData(key)
-    local bank
-    if key == ns.WARBAND then
-        bank = ns.db.warband
-    else
-        local data = ns.db.chars[key]
-        bank = data and data.bank
-    end
-    return bank and bank.bags and bank or nil
+    local data = ns.db.chars[key]
+    return data and data.bank
 end
 
 local function Count(c, bags)
@@ -158,17 +142,14 @@ local function Count(c, bags)
     end
 end
 
--- How many of an item a character (or the account's bank) has: in its
--- bags, in its bank
+-- How many of an item a character has: in its bags, in its bank
 function ns.CountOf(key, itemID)
     if key == ns.charKey then Flush() end
     local c = counts[key]
     if not c then
         c = { bags = {}, bank = {} }
-        if key ~= ns.WARBAND then
-            local data = ns.db.chars[key]
-            Count(c.bags, data and data.bags)
-        end
+        local data = ns.db.chars[key]
+        Count(c.bags, data and data.bags)
         local bank = ns.BankData(key)
         Count(c.bank, bank and bank.bags)
         counts[key] = c
@@ -183,44 +164,32 @@ end
 local atBank = false
 function ns.AtBank() return atBank end
 
--- The bag IDs of a bank in play (at a banker): the bank, then its bags
-function ns.BankBags(bankType)
+-- The bag IDs of the bank (at a banker): the bank itself, then its bags
+function ns.BankBags()
     local list = {}
-    for _, tab in ipairs(C_Bank.FetchPurchasedBankTabData(bankType or Enum.BankType.Character) or {}) do
+    for _, tab in ipairs(C_Bank.FetchPurchasedBankTabData(Enum.BankType.Character) or {}) do
         list[#list + 1] = tab.ID
     end
     return list
 end
 
--- The bag item in a bank's bag slot i (the first slot is the bank itself)
-function ns.BankBagInfo(i, bankType)
+-- The bag item in the bank's bag slot i (the first slot is the bank itself)
+function ns.BankBagInfo(i)
     if i < 2 then return end
-    local slots = bankType == Enum.BankType.Account and Enum.BagIndex.Accountbanktab or Enum.BagIndex.Characterbanktab
-    return C_Container.GetContainerItemInfo(slots, i)
-end
-
-local function SaveTabs(bankType)
-    local bank = { time = time(), order = ns.BankBags(bankType), bags = {} }
-    for i, bag in ipairs(bank.order) do
-        local info = ns.BankBagInfo(i, bankType)
-        SaveBag(bank.bags, bag, info and info.hyperlink or false)
-    end
-    return bank
+    return C_Container.GetContainerItemInfo(Enum.BagIndex.Characterbanktab, i)
 end
 
 local function SaveBank()
     if not atBank then return end
     local me = ns.db.chars[ns.charKey]
     if me and C_Bank.CanViewBank(Enum.BankType.Character) then
-        me.bank = SaveTabs(Enum.BankType.Character)
+        local bank = { time = time(), order = ns.BankBags(), bags = {} }
+        for i, bag in ipairs(bank.order) do
+            local info = ns.BankBagInfo(i)
+            SaveBag(bank.bags, bag, info and info.hyperlink or false)
+        end
+        me.bank = bank
         counts[ns.charKey] = nil
-    end
-    -- the Warband bank once it has a tab (the game may offer it without one)
-    if C_Bank.CanViewBank(Enum.BankType.Account) and C_Bank.FetchNumPurchasedBankTabs(Enum.BankType.Account) > 0 then
-        local warband = SaveTabs(Enum.BankType.Account)
-        warband.money = C_Bank.FetchDepositedMoney(Enum.BankType.Account)
-        ns.db.warband = warband
-        counts[ns.WARBAND] = nil
     end
     ns.BankChanged()
 end
@@ -239,15 +208,14 @@ local function QueueBank()
 end
 
 local BANKERS = { [Enum.PlayerInteractionType.Banker] = true }
-for _, kind in ipairs({ "CharacterBanker", "AccountBanker" }) do
-    if Enum.PlayerInteractionType[kind] then BANKERS[Enum.PlayerInteractionType[kind]] = true end
+if Enum.PlayerInteractionType.CharacterBanker then
+    BANKERS[Enum.PlayerInteractionType.CharacterBanker] = true
 end
 
 local BANK_EVENTS = {
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
     "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE",
     "BANK_TABS_CHANGED", "BANK_TAB_SETTINGS_UPDATED", "PLAYERBANKSLOTS_CHANGED",
-    "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "ACCOUNT_MONEY",
 }
 
 local function OnBankEvent(_, event, kind)
@@ -274,46 +242,7 @@ function ns.SavedAgo(t)
     return SecondsToTime(math.max(90, time() - t), true, false, 1)
 end
 
--- /tb bank: what TidyBags knows of the banks, in plain words
-local function Describe(label, bank)
-    if not bank then
-        print(("  %s: not seen yet"):format(label))
-        return
-    end
-    local slots, items = 0, 0
-    for _, bag in pairs(bank.bags) do
-        slots = slots + bag.size
-        for _ in pairs(bag.items) do items = items + 1 end
-    end
-    print(("  %s: %d bags, %d slots, %d items, saved %s ago"):format(label, math.max(0, #bank.order - 1), slots, items,
-        ns.SavedAgo(bank.time)))
-end
-
-function ns.BankCheck()
-    print("TidyBags bank check")
-    print("  At a banker: " .. (atBank and "yes" or "no"))
-    if atBank then
-        print("  The game shows the bank: " .. (C_Bank.CanViewBank(Enum.BankType.Character) and "yes" or "no")
-            .. ", the Warband bank: " .. (C_Bank.CanViewBank(Enum.BankType.Account) and "yes" or "no"))
-    end
-    Describe("Bank", ns.BankData(ns.charKey))
-    Describe("Warband bank", ns.BankData(ns.WARBAND))
-end
-
--- A bank saved by an older version (a list of tabs): the bags shape
-local function Migrate(bank)
-    if not bank or bank.bags or not bank.tabs then return end
-    bank.order, bank.bags = {}, {}
-    for _, tab in ipairs(bank.tabs) do
-        bank.order[#bank.order + 1] = tab.id
-        bank.bags[tab.id] = { size = tab.size, items = tab.items, link = tab.link }
-    end
-    bank.tabs = nil
-end
-
 ns.Module(function()
-    for _, data in pairs(ns.db.chars) do Migrate(data.bank) end
-    Migrate(ns.db.warband)
     Save()
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("BAG_UPDATE")

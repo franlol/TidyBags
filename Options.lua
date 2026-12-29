@@ -2,11 +2,12 @@
 -- TidyBags - Options window (LibFlatyUI-1.0)
 --
 --   Look       : style, columns, item size, spacing, scale, window
---   Items      : item level, quality border, junk, the reagent bag, sorting
+--   Items      : item level, quality border, junk, reagent bag, keyring, sorting
+--   Texts      : stack count and item level texts
 --   Characters : tooltip counts, saved characters
 --   General    : minimap button, language
 --   Profiles   : profiles, export / import
--- "Bags" (header) opens the bags, to see every change at once.
+-- "Bags" (header) shows the window, to see every change at once.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -107,6 +108,7 @@ local function GameSetting(get, set)
         end, 20)
     end
 end
+
 local function BuildItems(container)
     local page = UI.Page(container, 2)
 
@@ -132,8 +134,10 @@ local function BuildItems(container)
 
     -- the game's own settings (every character)
     card = page:Add(2, UI.Card(page.content, L["Sorting"], L["Game settings, for every character."]))
-    card:Add(UI.Check(card, L["Sort from right to left"], GameSetting("GetSortBagsRightToLeft", "SetSortBagsRightToLeft")))
-    card:Add(UI.Check(card, L["Loot into the leftmost bag"], GameSetting("GetInsertItemsLeftToRight", "SetInsertItemsLeftToRight")))
+    card:Add(UI.Check(card, L["Sort from right to left"],
+        GameSetting("GetSortBagsRightToLeft", "SetSortBagsRightToLeft")))
+    card:Add(UI.Check(card, L["Loot into the leftmost bag"],
+        GameSetting("GetInsertItemsLeftToRight", "SetInsertItemsLeftToRight")))
 
     page:Layout()
 end
@@ -218,7 +222,7 @@ local function BuildCharacters(container)
 end
 
 -------------------------------------------------------------------------------
--- Profiles
+-- General and profiles
 -------------------------------------------------------------------------------
 local function BuildGeneral(container)
     local page = UI.Page(container, 2)
@@ -257,21 +261,26 @@ function Build()
     win:AddSection(L["SETTINGS"])
     win:AddNav("general", L["General"], BuildGeneral)
     win:AddNav("profiles", L["Profiles"], BuildProfiles)
+    local bags = win:AddHeaderButton(L["Bags"], ns.TogglePreview, function() return ns.window:IsShown() end)
     UI.OnRefresh = function()
         win:SetSubtitle(L["Profile: %s"]:format(ns.profileName or ""))
+        bags:SetShown(On())
     end
-    win:AddHeaderButton(L["Bags"], function() ToggleAllBags() end,
-        function() return ns.window:IsShown() end)
+    win:HookScript("OnHide", ns.UpdatePreview)
     win:Select("look")
     return win
 end
 
 -- the bags opening or closing light the header button
 local function BagsToggled()
-    if win and win:IsShown() then UI.RefreshAll() end
+    if ns.OptionsShown() then UI.RefreshAll() end
 end
 ns.window:HookScript("OnShow", BagsToggled)
 ns.window:HookScript("OnHide", BagsToggled)
+
+function ns.OptionsShown()
+    return win ~= nil and win:IsShown()
+end
 
 function ns.ToggleOptions()
     if not win then

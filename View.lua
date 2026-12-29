@@ -1,9 +1,8 @@
 -------------------------------------------------------------------------------
 -- TidyBags - What the window shows
 --
--- The view: whose bags (the character in play, another character, or the
--- Warband bank) and which place (their bags or their bank). ns.view.Build()
--- turns it into a description the window draws from, the same way for every
+-- The view: whose bags (the character in play or another one) and which
+-- place (their bags or their bank). ns.view.Build() turns it into a description the window draws from, the same way for every
 -- view. Its source answers every question about a bag: live (the game's own
 -- bags, or the bank at a banker) or saved (what TidyBags saved last time).
 -------------------------------------------------------------------------------
@@ -16,7 +15,6 @@ ns.view = V
 
 function V.Owner() return V.viewing or ns.charKey end
 function V.IsMine() return V.viewing == nil or V.viewing == ns.charKey end
-function V.IsWarband() return V.viewing == ns.WARBAND end
 -- the game's own items: the bags in play, or their bank at a banker
 function V.IsLive() return V.IsMine() and (V.place == "bags" or ns.AtBank()) end
 
@@ -127,7 +125,7 @@ local NOTHING = SavedSource({ bags = {}, order = {} })
 -------------------------------------------------------------------------------
 -- The description
 --
---   live, place, warband
+--   live, place
 --   src       the source of every bag below
 --   seen      false: a bank not saved yet
 --   row       the bag slots row, in order: { bag, bankSlot (a bank's) }
@@ -142,14 +140,13 @@ function V.Build()
     local P = ns.P
     local live = V.IsLive()
     local bags = V.place == "bags"
-    local warband = V.IsWarband()
     local data
     if not live then
         if bags then data = ns.CharData(V.Owner()) else data = ns.BankData(V.Owner()) end
     end
     local src = live and Live or (data and SavedSource(data)) or NOTHING
     local d = {
-        live = live, place = V.place, warband = warband, src = src,
+        live = live, place = V.place, src = src,
         seen = live or data ~= nil,
         row = {}, grid = {}, sections = {},
         columns = bags and P.columns or 8,
@@ -172,19 +169,13 @@ function V.Build()
     end
 
     -- the owner and its money
-    if warband then
-        d.name = ns.WarbandName()
-        d.money = data and data.money or 0
-    else
-        local who = not V.IsMine() and ns.CharData(V.Owner())
-        d.name = who and who.name or ns.CharName()
-        d.class = who and who.class or select(2, UnitClass("player"))
-        d.money = who and (who.money or 0) or GetMoney()
-    end
+    local who = not V.IsMine() and ns.CharData(V.Owner())
+    d.name = who and who.name or ns.CharName()
+    d.class = who and who.class or select(2, UnitClass("player"))
+    d.money = who and (who.money or 0) or GetMoney()
 
     -- a bank is saved after every change while at the banker: its age only
     -- shows away from there
-    local current = ns.AtBank() and (V.IsMine() or warband)
-    if not bags and data and not current then d.savedTime = data.time end
+    if not bags and data and not (ns.AtBank() and V.IsMine()) then d.savedTime = data.time end
     return d
 end

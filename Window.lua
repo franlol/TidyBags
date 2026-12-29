@@ -8,8 +8,8 @@
 --   footer : free slots, authenticator button, tracked currencies, money;
 --            a saved bank's age
 -- Every layout draws from one description of the view (View.lua): the
--- character in play's bags, another character's, a bank (live at a banker,
--- saved anywhere else) or the Warband bank all go through the same code.
+-- character in play's bags, another character's and a bank (live at a banker,
+-- saved anywhere else) all go through the same code.
 -- Two looks: Flaty (flat, LibFlatyUI theme) and Blizzard (the game's frame
 -- and buttons).
 -------------------------------------------------------------------------------
@@ -23,7 +23,6 @@ local T = UI.theme
 local BUTTON = ns.BUTTON
 
 ns.BANK_ICON = "Interface\\Icons\\INV_SideTab_Bank_c60"
-local WARBAND_ICON = "Interface\\Icons\\UI_Warbands"
 
 local W = CreateFrame("Frame", "TidyBagsFrame", UIParent)
 W:Hide()
@@ -173,10 +172,8 @@ local function ShowView()
     ns.Refresh()
 end
 
--- Bank: the bank of the character shown, pressed while shown. The Warband
--- bank has no bags: there it stays pressed.
+-- Bank: the bank of the character shown, pressed while shown
 local bankTool = Tool(ns.BANK_ICON, BANK, function()
-    if V.IsWarband() then return end
     PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
     V.place = V.place == "bank" and "bags" or "bank"
     ShowView()
@@ -202,34 +199,26 @@ local function PaintBankTool()
     end
 end
 
--- Characters: whose bags to see; the Warband bank last, once seen
+-- Characters: whose bags to see
 local function ShowCharacter(key)
     V.viewing = key
-    if key == ns.WARBAND then V.place = "bank" end
     ShowView()
 end
 local function CharLabel(key)
-    if key == ns.WARBAND then return NORMAL_FONT_COLOR:WrapTextInColorCode(ns.WarbandName()) end
     local data = ns.CharData(key)
     local c = data and RAID_CLASS_COLORS[data.class]
     local name = data and data.name or key
     return c and c:WrapTextInColorCode(name) or name
 end
-local function PickList()
-    local list = {}
-    for _, key in ipairs(ns.Characters()) do list[#list + 1] = key end
-    if ns.BankData(ns.WARBAND) then list[#list + 1] = ns.WARBAND end
-    return list
-end
 local charTool = Tool("classicon-warrior", function() return L["Characters"] end, function(self)
     local current = V.Owner()
     if ns.P.style == "flaty" then
         local items = {}
-        for _, key in ipairs(PickList()) do items[#items + 1] = { key, CharLabel(key) } end
+        for _, key in ipairs(ns.Characters()) do items[#items + 1] = { key, CharLabel(key) } end
         UI.Menu(self, items, ShowCharacter)
     else
         MenuUtil.CreateContextMenu(self, function(_, root)
-            for _, key in ipairs(PickList()) do
+            for _, key in ipairs(ns.Characters()) do
                 root:CreateRadio(CharLabel(key), function() return key == current end, ShowCharacter, key)
             end
         end)
@@ -265,7 +254,7 @@ V.search = ""
 -- the bank)
 local function UpdateBadge()
     local n = 0
-    if (V.search ~= "" or ns.FilterActive()) and not V.IsWarband() then
+    if V.search ~= "" or ns.FilterActive() then
         local other
         if V.place == "bags" then other = ns.BankData(V.Owner()) else other = ns.CharData(V.Owner()) end
         for _, bag in pairs(other and other.bags or {}) do
@@ -318,30 +307,16 @@ money:SetScript("OnEnter", function(self)
             total = total + data.money
         end
     end
-    local warband = ns.BankData(ns.WARBAND)
-    if warband and warband.money and warband.money > 0 then
-        GameTooltip:AddDoubleLine(ns.WarbandName(), GetMoneyString(warband.money, true), 1, 0.82, 0, 1, 1, 1)
-        total = total + warband.money
-    end
     GameTooltip:AddDoubleLine(L["Total"], GetMoneyString(total, true), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:Show()
 end)
 money:SetScript("OnLeave", GameTooltip_Hide)
 
 -- the backpack's extra slots, unlocked with an authenticator
-local auth = CreateFrame("Button", nil, content)
+-- (the game's own button)
+local auth = CreateFrame("Button", nil, content, "AddExtendedSlotsButtonTemplate")
 auth:SetSize(18, 18)
-auth.icon = auth:CreateTexture(nil, "ARTWORK")
-auth.icon:SetAllPoints()
-auth.icon:SetAtlas("bags-icon-addauthenticator")
-auth:SetHighlightAtlas("bags-icon-addauthenticator", "ADD")
-auth:SetScript("OnClick", function() StaticPopup_Show("BACKPACK_INCREASE_SIZE") end)
-auth:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(BACKPACK_AUTHENTICATOR_INCREASE_SIZE, 1, 1, 1)
-    GameTooltip:Show()
-end)
-auth:SetScript("OnLeave", GameTooltip_Hide)
+auth:SetFrameLevel(content:GetFrameLevel() + 1)
 
 -- the currencies tracked in the backpack
 local currencies = {}
@@ -398,7 +373,11 @@ local function UpdateFooter(d)
             c.text:SetText(BreakUpLargeNumbers(info.quantity))
             c:SetWidth(c.text:GetStringWidth() + 18)
             c:ClearAllPoints()
-            c:SetPoint("RIGHT", anchor, anchor == money and "RIGHT" or "LEFT", anchor == money and -money.text:GetStringWidth() - 10 or -8, 0)
+            if anchor == money then
+                c:SetPoint("RIGHT", money, "RIGHT", -money.text:GetStringWidth() - 10, 0)
+            else
+                c:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
+            end
             c:Show()
             anchor = c
         end
@@ -433,12 +412,8 @@ local function Header(d, isFlat)
     end
 
     local name = d.name
-    if d.warband then
-        charTool:SetIcon(WARBAND_ICON)
-    else
-        charTool:SetIcon("classicon-" .. (d.class or "warrior"):lower())
-        if d.place == "bank" then name = name .. " · " .. BANK end
-    end
+    charTool:SetIcon("classicon-" .. (d.class or "warrior"):lower())
+    if d.place == "bank" then name = name .. " · " .. BANK end
     PaintFilterTool()
     PaintBankTool()
     UpdateBadge()
@@ -581,12 +556,20 @@ end
 -- it going live or back to saved), else the bank button's count
 function ns.BankChanged()
     if not W:IsShown() then return end
-    if V.place ~= "bank" or not (V.IsMine() or V.IsWarband()) then return UpdateBadge() end
+    if V.place ~= "bank" or not V.IsMine() then return UpdateBadge() end
     if V.IsLive() and laidOutLive == "bank" then
         UpdateEdges()
     else
         ns.Refresh()
     end
+end
+
+-- A character removed in the options: a window showing it goes back to the
+-- character in play
+function ns.CharacterForgotten(key)
+    if V.viewing ~= key then return end
+    V.Reset()
+    ShowView()
 end
 
 -------------------------------------------------------------------------------

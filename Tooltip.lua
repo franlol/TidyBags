@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- TidyBags - Item tooltips: how many each character has in its bags and
--- bank, and the Warband bank
+-- bank
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -25,26 +25,20 @@ local function AddCounts(tooltip, data)
     if type(id) ~= "number" then return end
 
     local lines, total = {}, 0
-    local function Add(key)
+    for _, key in ipairs(ns.Characters()) do
         local bags, bank = ns.CountOf(key, id)
         if bags + bank > 0 then
             lines[#lines + 1] = { key, Where(bags, bank) }
             total = total + bags + bank
         end
     end
-    for _, key in ipairs(ns.Characters()) do Add(key) end
-    Add(ns.WARBAND)
     if #lines == 0 then return end
 
     tooltip:AddLine(" ")
     for _, line in ipairs(lines) do
-        if line[1] == ns.WARBAND then
-            tooltip:AddDoubleLine(ns.WarbandName(), line[2], 1, 0.82, 0, 1, 1, 1)
-        else
-            local char = ns.CharData(line[1])
-            local r, g, b = ClassColor(char.class)
-            tooltip:AddDoubleLine(char.name, line[2], r, g, b, 1, 1, 1)
-        end
+        local char = ns.CharData(line[1])
+        local r, g, b = ClassColor(char.class)
+        tooltip:AddDoubleLine(char.name, line[2], r, g, b, 1, 1, 1)
     end
     if #lines > 1 then
         tooltip:AddDoubleLine(L["Total"], total, 1, 0.82, 0, 1, 1, 1)

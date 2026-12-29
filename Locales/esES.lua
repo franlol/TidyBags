@@ -24,7 +24,6 @@ ns.translations.esES = {
     -- Bank
     ["Saved %s ago"] = "Guardado hace %s",
     ["Visit a banker to see this bank."] = "Visita a un banquero para ver este banco.",
-    ["Warband bank"] = "Banco de banda guerrera",
     ["Bank %d"] = "Banco %d",
     ["%d · Bank %d"] = "%d · Banco %d",
 

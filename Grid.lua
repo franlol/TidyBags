@@ -23,14 +23,17 @@ local sectionTexts = {}
 local function SectionTexts(i)
     local t = sectionTexts[i]
     if not t then
-        t = { title = UI.Text(content, "", "GameFontNormalSmall"), free = UI.Text(content, "", "GameFontHighlightSmall") }
+        t = {
+            title = UI.Text(content, "", "GameFontNormalSmall"),
+            free = UI.Text(content, "", "GameFontHighlightSmall"),
+        }
         sectionTexts[i] = t
     end
     return t
 end
 
 -- a bank not seen yet
-local emptyText = UI.Text(content, L["Visit a banker to see this bank."], "GameFontDisableSmall")
+local emptyText = UI.Text(content, "", "GameFontDisableSmall")
 
 -------------------------------------------------------------------------------
 -- Outline and focus
@@ -189,6 +192,7 @@ function ns.LayoutGrid(d, cols, step, s, gap)
 
     emptyText:SetShown(not d.seen)
     if not d.seen then
+        emptyText:SetText(L["Visit a banker to see this bank."])
         emptyText:ClearAllPoints()
         emptyText:SetPoint("TOP", grid, "TOP", 0, -12)
         height = 40

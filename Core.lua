@@ -104,26 +104,13 @@ end
 -------------------------------------------------------------------------------
 -- Profiles
 -------------------------------------------------------------------------------
--- Older settings in the current form
-local function Migrate(p)
-    -- "hidden" reagent bag or keyring: now an unchecked bag in the bag slots row
-    for key, bag in pairs({ reagents = ns.REAGENT_BAG, keyring = ns.KEYRING }) do
-        if p[key] == "hidden" then
-            p.hiddenBags = p.hiddenBags or {}
-            p.hiddenBags[bag] = true
-            p[key] = "separate"
-        end
-    end
-end
-
 local function FillProfile(p)
-    Migrate(p)
     Fill(p, ns.defaults)
 end
 
 -- The profiles: LibFlatyUI's store (ns.profiles); ns.P is the one in use
 local function LoadProfiles()
-    ns.profiles = LibStub("LibFlatyUI-1.0").Profiles(ns.db, {
+    ns.profiles = Flaty.Profiles(ns.db, {
         complete = FillProfile,
         loaded = function(p, name) ns.P, ns.profileName = p, name end,
         apply = function() ns.ApplyAll() end,
@@ -164,12 +151,8 @@ ev:SetScript("OnEvent", function(self, event, name)
 end)
 
 -------------------------------------------------------------------------------
--- /tidybags (or /tb): the options; /tb bank: what TidyBags knows of the banks
+-- /tidybags (or /tb): the options
 -------------------------------------------------------------------------------
 SLASH_TIDYBAGS1 = "/tidybags"
 SLASH_TIDYBAGS2 = "/tb"
-SlashCmdList.TIDYBAGS = function(msg)
-    msg = strtrim(msg or ""):lower()
-    if msg == "bank" then return ns.BankCheck() end
-    ns.ToggleOptions()
-end
+SlashCmdList.TIDYBAGS = function() ns.ToggleOptions() end

@@ -7,7 +7,8 @@
 -- the game's code that calls them, and item use with it). While TidyBags is
 -- on, the frames of the player's bags live under a hidden parent (they still
 -- open and close, unseen), and TidyBags' window shows while any of the
--- player's bags is open. Closing the window closes Blizzard's bags.
+-- player's bags is open. Closing the window closes Blizzard's bags. TidyBags
+-- never opens them: opened by an addon they would taint item use.
 -- Other bags (the bank's) and everything with TidyBags off stay Blizzard's.
 -------------------------------------------------------------------------------
 
@@ -36,6 +37,10 @@ local function BagFrames()
     return frames
 end
 
+local function HoldsMine(f)
+    return f == ContainerFrameCombinedBags or Mine(f:GetBagID())
+end
+
 -- Each frame's own parent (ContainerFrameContainer, UIParent or a full
 -- screen panel), taken before TidyBags moves it
 local original = {}
@@ -43,7 +48,7 @@ local function Place(f)
     local current = f:GetParent()
     if current ~= hidden then original[f] = current or UIParent end
     local parent = original[f]
-    if On() and (f == ContainerFrameCombinedBags or Mine(f:GetBagID())) then parent = hidden end
+    if On() and HoldsMine(f) then parent = hidden end
     if current ~= parent then FrameUtil.SetParentMaintainRenderLayering(f, parent) end
 end
 
@@ -57,17 +62,23 @@ end
 -- and item use for the whole session.
 local function AnyMineOpen()
     for _, f in ipairs(BagFrames()) do
-        if f:IsShown() and (f == ContainerFrameCombinedBags or Mine(f:GetBagID())) then return true end
+        if f:IsShown() and HoldsMine(f) then return true end
     end
     return false
 end
+
+-- The options show the window without Blizzard's bags, until they close or
+-- the bags open for real
+local preview = false
 
 -- One check per frame, after Blizzard has finished opening or closing.
 -- Opening shows the window at once, in the same frame as Blizzard's bags.
 local pending = false
 local function Sync()
     pending = false
-    ns.SetOpen(On() and AnyMineOpen())
+    local open = AnyMineOpen()
+    if open or not On() or not ns.OptionsShown() then preview = false end
+    ns.SetOpen(On() and (open or preview))
 end
 local function Queue()
     if On() and not ns.window:IsShown() and AnyMineOpen() then ns.SetOpen(true) end
@@ -76,21 +87,33 @@ local function Queue()
     RunNextFrame(Sync)
 end
 
--- Whether the window was open before the current click or key: one opened
--- in this same frame was opened by it
+-- Whether the bags were open before the current click or key: a window
+-- opened in this same frame was opened by it
 local function WasOpen()
-    return ns.window:IsShown() and ns.window.openedAt ~= GetTime()
+    return not preview and ns.window:IsShown() and ns.window.openedAt ~= GetTime()
 end
 
--- Closes the bags as the bags key does (ToggleAllBags), one by one: never
--- through CloseAllBags, which clears the game's record of the panel that
--- opened them (bank, mailbox, vendor). Cleared by TidyBags, that record
--- would taint the next panel that opens the bags, and item use with it.
+-- Closes the bags by hiding their frames, never through the game's functions:
+-- CloseAllBags clears its record of the panel that opened them (bank,
+-- mailbox, vendor) and CloseBag can build its list of bag frames. Written by
+-- TidyBags, either would taint the next panel that opens the bags, and item
+-- use with it.
 local function CloseBags()
-    CloseBackpack()
-    for i = 1, NUM_TOTAL_BAG_FRAMES do CloseBag(i) end
+    preview = false
+    for _, f in ipairs(BagFrames()) do
+        if f:IsShown() and HoldsMine(f) then f:Hide() end
+    end
+    Queue()
 end
 ns.CloseBags = CloseBags
+
+-- The options' button: shows or hides the window
+function ns.TogglePreview()
+    if ns.window:IsShown() then return CloseBags() end
+    preview = true
+    Queue()
+end
+ns.UpdatePreview = Queue
 
 local wasEnabled
 ns.Module(function()
@@ -128,13 +151,9 @@ ns.Module(function()
         hooksecurefunc(f, "SetShown", function() Place(f); Queue() end)
     end
 end, function()
-    -- turned on or off: open bags close and open again in the other look
-    -- (Blizzard's frames run their show and hide code while seen)
-    local switched = wasEnabled ~= nil and wasEnabled ~= ns.P.enabled
-    local wasOpen = switched and AnyMineOpen()
-    if switched then CloseBags() end
+    -- turned on or off: open bags close, and open next time in the other look
+    if wasEnabled ~= nil and wasEnabled ~= ns.P.enabled then CloseBags() end
     wasEnabled = ns.P.enabled
     PlaceAll()
-    if wasOpen then OpenAllBags() end
     Queue()
 end)
