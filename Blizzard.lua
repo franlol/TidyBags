@@ -102,19 +102,18 @@ ns.Module(function()
         "ToggleBackpack", "OpenBag", "CloseBag", "ToggleBag" }) do
         hooksecurefunc(name, Queue)
     end
-    -- One window holds every bag, so a bag button (or key) opens or closes
-    -- them all, like the bags key: Blizzard toggled just that bag; all of
-    -- them close if the window was open, else all of them open.
-    -- With separate bags, OpenAllBags opens the backpack through ToggleBag:
-    -- that call is Blizzard's own and is left alone.
-    local toggling = false
+    -- One window holds every bag, so a bag button (or key) used while the
+    -- window is open closes them all. Opening is left to Blizzard: one open
+    -- bag already shows the whole window, and bags opened from addon code
+    -- would taint the panel that opened them (the bank's OnShow opens the
+    -- backpack through ToggleBag, then sets its bank type for item use).
     hooksecurefunc("ToggleBag", function(id)
-        if toggling or not On() or not Mine(id) then return end
-        toggling = true
-        local wasOpen = WasOpen()
-        CloseBags()
-        if not wasOpen then OpenAllBags() end
-        toggling = false
+        if On() and Mine(id) and WasOpen() then CloseBags() end
+    end)
+    -- The bags key with only some bags open opens the rest: the window was
+    -- open, so it closes instead
+    hooksecurefunc("ToggleAllBags", function()
+        if On() and WasOpen() and AnyMineOpen() then CloseBags() end
     end)
     -- The backpack key with combined bags hides only the combined frame, so
     -- a bag open on its own (the reagent bag, after a vendor opened them all)
