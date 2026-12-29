@@ -5,6 +5,7 @@
 ## Notes-esMX: Todas tus bolsas en una ventana limpia, con la bolsa de componentes, búsqueda, orden, tu banco y las bolsas de tus otros personajes.
 ## Author: franlol
 ## X-License: MIT
+## X-Curse-Project-ID: 1915998
 ## Version: @project-version@
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
 ## SavedVariables: TidyBagsDB
