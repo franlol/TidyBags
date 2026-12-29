@@ -2,6 +2,17 @@
 
 All your bags in one clean window, for WoW Forever.
 
+<p>
+  <img src="screenshots/flaty.png" width="49%" alt="Flaty look">
+  <img src="screenshots/blizzard.png" width="47%" alt="Blizzard look">
+</p>
+<p>
+  <img src="screenshots/filters.png" width="56%" alt="Item filters">
+  <img src="screenshots/hover.png" width="40%" alt="The slots of one bag">
+</p>
+
+![Options](screenshots/options.png)
+
 - One window for every bag. Reagent bag and keyring apart or with the rest
 - Two looks: Flaty and Blizzard
 - Search, and filters by rarity, binding, type and sell value
